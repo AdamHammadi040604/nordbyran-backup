@@ -1,0 +1,10 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# Genereras av Terraform / skriptet
+config.json
+backups/
+logs/
+restore/
