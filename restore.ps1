@@ -1,17 +1,4 @@
-﻿# restore.ps1 - Hämtar en backup från BACKUP01 och packar upp den
-#
-# Flöde:
-#   1. Läser config.json (samma som backup.ps1)
-#   2. Listar backuperna på servern, eller väljer den som angetts
-#   3. Hämtar zip-filen med scp
-#   4. Jämför SHA256-checksumma på servern och lokalt
-#   5. Packar upp till restore\<backupnamn>\
-#
-# Visa vilka backuper som finns:   .\restore.ps1 -List
-# Återställ den senaste:           .\restore.ps1
-# Återställ en viss backup:        .\restore.ps1 -BackupName nordbyran-20261130-152536.zip
-
-param(
+﻿param(
     [string]$ConfigPath = "$PSScriptRoot\config.json",
     [string]$BackupName,
     [switch]$List
@@ -19,6 +6,7 @@ param(
 
 $LogFile = $null
 
+# Skriver ett meddelande till skärmen och till loggfilen
 function Write-Log {
     param(
         [string]$Message,
@@ -40,6 +28,7 @@ function Write-Log {
     }
 }
 
+# Läser config.json och gör om den till ett objekt
 function Read-Config {
     param([string]$Path)
 
@@ -50,6 +39,7 @@ function Read-Config {
     return Get-Content -Path $Path -Raw | ConvertFrom-Json
 }
 
+# Kör ett kommando på backupservern via ssh och returnerar svaret
 function Invoke-Remote {
     param(
         [string]$Command,
@@ -67,7 +57,7 @@ function Invoke-Remote {
     return $result
 }
 
-# --- Hämtar listan över backuper på servern, nyast först ---
+# Hämtar listan över backuper på servern, nyast först
 function Get-RemoteBackups {
     param($Config)
 
@@ -75,7 +65,7 @@ function Get-RemoteBackups {
     return @(Invoke-Remote -Config $Config -Command $command) | Where-Object { $_ }
 }
 
-# --- Hämtar en backup från servern med scp ---
+# Hämtar en backup från servern med scp
 function Get-Backup {
     param(
         [string]$Name,
@@ -98,7 +88,7 @@ function Get-Backup {
     return $localZip
 }
 
-# --- Jämför SHA256 på servern och på den hämtade filen ---
+# Jämför SHA256 på servern och på den hämtade filen
 function Test-DownloadedBackup {
     param(
         [string]$LocalZip,
@@ -117,7 +107,7 @@ function Test-DownloadedBackup {
     Write-Log "Verifiering OK: SHA256 $localHash"
 }
 
-# --- Huvudprogrammet ---
+# Huvudprogrammet
 try {
     $config = Read-Config -Path $ConfigPath
 
@@ -131,14 +121,12 @@ try {
         throw "Det finns inga backuper på servern."
     }
 
-    # Bara visa listan och avsluta
     if ($List) {
         Write-Host "Backuper på $($config.remote_host) (nyast först):"
         foreach ($b in $backups) { Write-Host "  $b" }
         exit 0
     }
 
-    # Välj den senaste om inget namn angetts
     if (-not $BackupName) {
         $BackupName = $backups[0]
     }
@@ -155,7 +143,6 @@ try {
     $localZip = Get-Backup -Name $BackupName -RestoreDir $restoreDir -Config $config
     Test-DownloadedBackup -LocalZip $localZip -Name $BackupName -Config $config
 
-    # Packa upp till en egen mapp så att inga befintliga filer skrivs över
     $targetDir = Join-Path $restoreDir ([System.IO.Path]::GetFileNameWithoutExtension($BackupName))
     Expand-Archive -Path $localZip -DestinationPath $targetDir -Force -ErrorAction Stop
     Remove-Item -Path $localZip

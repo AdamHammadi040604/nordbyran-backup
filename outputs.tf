@@ -1,5 +1,3 @@
-# outputs.tf - Visar resultatet efter terraform apply
-
 output "config_file" {
   description = "Sökväg till konfigurationsfilen"
   value       = local_file.config.filename

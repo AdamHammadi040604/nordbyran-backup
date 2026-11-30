@@ -1,7 +1,3 @@
-# variables.tf - Alla inställningar för backuplösningen samlade på ett ställe.
-# Ändra ett värde här (eller med -var) så ändras skriptets beteende
-# utan att backup.ps1 behöver röras.
-
 # --- Projekt ---
 variable "project_name" {
   description = "Namn på projektet, används i namnet på backup-filerna"

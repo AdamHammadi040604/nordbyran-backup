@@ -1,23 +1,10 @@
-﻿# backup.ps1 - Automatiserad och verifierad backup till BACKUP01
-#
-# Flöde:
-#   1. Läser config.json (skapad av Terraform)
-#   2. Packar källmappen till en zip-fil och kontrollerar att alla filer kom med
-#   3. Skickar zip-filen till backupservern med scp (krypterat via SSH)
-#   4. Jämför SHA256-checksumma lokalt och på servern
-#   5. Rensar gamla backuper lokalt och på servern
-#   6. Loggar allt med tidsstämpel
-#
-# Körs så här:   .\backup.ps1
-# Annan config:  .\backup.ps1 -ConfigPath .\annan.json
-
-param(
+﻿param(
     [string]$ConfigPath = "$PSScriptRoot\config.json"
 )
 
 $LogFile = $null
 
-# --- Skriver ett meddelande till skärmen och till loggfilen ---
+# Skriver ett meddelande till skärmen och till loggfilen
 function Write-Log {
     param(
         [string]$Message,
@@ -39,7 +26,7 @@ function Write-Log {
     }
 }
 
-# --- Läser config.json och gör om den till ett objekt ---
+# Läser config.json och gör om den till ett objekt
 function Read-Config {
     param([string]$Path)
 
@@ -50,7 +37,7 @@ function Read-Config {
     return Get-Content -Path $Path -Raw | ConvertFrom-Json
 }
 
-# --- Packar källmappen till en zip-fil med datum och tid i namnet ---
+# Packar källmappen till en zip-fil med datum och tid i namnet
 function New-Backup {
     param(
         [string]$SourceDir,
@@ -69,7 +56,7 @@ function New-Backup {
     return $zipPath
 }
 
-# --- Kontrollerar att zip-filen innehåller lika många filer som källmappen ---
+# Kontrollerar att zip-filen innehåller lika många filer som källmappen
 function Test-LocalBackup {
     param(
         [string]$ZipPath,
@@ -91,7 +78,7 @@ function Test-LocalBackup {
     Write-Log "Lokal verifiering OK: $backupCount av $sourceCount filer finns i backupen"
 }
 
-# --- Skickar zip-filen till backupservern med scp ---
+# Skickar zip-filen till backupservern med scp
 function Send-Backup {
     param(
         [string]$ZipPath,
@@ -100,8 +87,6 @@ function Send-Backup {
 
     $target = "$($Config.remote_user)@$($Config.remote_host):$($Config.remote_dir)/"
 
-    # BatchMode=yes: frågar aldrig efter lösenord, misslyckas hellre direkt.
-    # StrictHostKeyChecking=yes: vägrar ansluta om serverns fingeravtryck ändrats.
     scp -P $Config.remote_port -i $Config.ssh_key_path `
         -o BatchMode=yes -o StrictHostKeyChecking=yes `
         $ZipPath $target
@@ -113,7 +98,7 @@ function Send-Backup {
     Write-Log "Backup skickad till $target"
 }
 
-# --- Kör ett kommando på backupservern via ssh och returnerar svaret ---
+# Kör ett kommando på backupservern via ssh och returnerar svaret
 function Invoke-Remote {
     param(
         [string]$Command,
@@ -131,7 +116,7 @@ function Invoke-Remote {
     return $result
 }
 
-# --- Jämför SHA256-checksumma lokalt och på servern ---
+# Jämför SHA256-checksumma lokalt och på servern
 function Test-RemoteBackup {
     param(
         [string]$ZipPath,
@@ -141,7 +126,6 @@ function Test-RemoteBackup {
     $fileName = Split-Path $ZipPath -Leaf
     $localHash = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLower()
 
-    # sha256sum svarar med "<checksumma>  <filnamn>", vi vill bara ha första delen
     $remoteOutput = Invoke-Remote -Config $Config -Command "sha256sum '$($Config.remote_dir)/$fileName'"
     $remoteHash = ($remoteOutput -split '\s+')[0].ToLower()
 
@@ -152,7 +136,7 @@ function Test-RemoteBackup {
     Write-Log "Serververifiering OK: SHA256 $localHash"
 }
 
-# --- Tar bort de äldsta lokala backuperna om det finns för många ---
+# Tar bort de äldsta lokala backuperna om det finns för många
 function Remove-OldLocalBackups {
     param(
         [string]$BackupDir,
@@ -173,14 +157,12 @@ function Remove-OldLocalBackups {
     return $removed
 }
 
-# --- Tar bort de äldsta backuperna på servern om det finns för många ---
+# Tar bort de äldsta backuperna på servern om det finns för många
 function Remove-OldRemoteBackups {
     param($Config)
 
     $keepFrom = [int]$Config.max_backups_remote + 1
 
-    # Listar backuperna nyast först, hoppar över de N nyaste och tar bort resten.
-    # Skriver ut namnet på varje fil som tas bort så att vi kan logga det.
     $command = "cd '$($Config.remote_dir)' && ls -1t $($Config.project_name)-*.zip 2>/dev/null | tail -n +$keepFrom | while read f; do rm -f -- `"`$f`" && echo `"`$f`"; done"
 
     $removedFiles = @(Invoke-Remote -Config $Config -Command $command) | Where-Object { $_ }
@@ -193,11 +175,10 @@ function Remove-OldRemoteBackups {
     return $removedFiles.Count
 }
 
-# --- Huvudprogrammet ---
+# Huvudprogrammet
 try {
     $config = Read-Config -Path $ConfigPath
 
-    # Sökvägarna i config.json är relativa till projektmappen
     $sourceDir = Join-Path $PSScriptRoot $config.source_dir
     $backupDir = Join-Path $PSScriptRoot $config.local_backup_dir
     $logDir    = Join-Path $PSScriptRoot $config.log_dir

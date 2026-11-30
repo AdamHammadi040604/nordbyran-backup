@@ -1,6 +1,3 @@
-# main.tf - Terraform skapar strukturen och konfigurationen
-# som backup.ps1 sedan läser och arbetar med.
-
 terraform {
   required_providers {
     local = {
